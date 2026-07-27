@@ -1,7 +1,9 @@
 from compiler.core.errors import ParserError
 from compiler.core.token import Token
 from compiler.core.token_type import TokenType
+from .grammar import GRAMMAR
 
+EPSILON = "ε"  # Símbolo especial para representar a produção vazia
 
 class Parser:
     """Analisador sintático de descida recursiva para a linguagem LALG."""
@@ -10,6 +12,7 @@ class Parser:
         self.tokens = tokens
         self.position = 0
         self.errors: list[str] = []
+        self.first = {}
     
     # ── Propriedades e métodos auxiliares ──────────────────────────
 
@@ -97,10 +100,9 @@ class Parser:
             self._expect(TokenType.SEMICOLON)
 
     def _variable_declaration(self):
-        """declaração_de_variáveis → lista_de_identificadores ':' tipo"""
-        self._identifier_list()
-        self._expect(TokenType.COLON)
+        """declaração_de_variáveis → tipo lista_de_identificadores"""
         self._type()
+        self._identifier_list()
 
     def _identifier_list(self):
         """lista_de_identificadores → identificador {',' identificador}"""
@@ -189,9 +191,6 @@ class Parser:
         elif token.type == TokenType.KW_WHILE:
             self._while_statement()
 
-        elif token.type == TokenType.KW_FOR:
-            self._for_statement()
-
         elif token.type == TokenType.KW_READ:
             self._read_statement()
 
@@ -232,17 +231,6 @@ class Parser:
     def _while_statement(self):
         """comando_while → 'while' expressão 'do' comando"""
         self._expect(TokenType.KW_WHILE)
-        self._expression()
-        self._expect(TokenType.KW_DO)
-        self._statement()
-
-    def _for_statement(self):
-        """comando_for → 'for' identificador ':=' expressão 'to' expressão 'do' comando"""
-        self._expect(TokenType.KW_FOR)
-        self._expect(TokenType.IDENTIFIER)
-        self._expect(TokenType.OP_ASSIGN)
-        self._expression()
-        self._expect(TokenType.KW_TO)
         self._expression()
         self._expect(TokenType.KW_DO)
         self._statement()
@@ -322,3 +310,39 @@ class Parser:
         else:
             self._error(f"Fator esperado, encontrado '{token.value}'")
             self._advance()  # avança para evitar loop infinito
+
+    # ── Funções Auxiliares Parser Top-Down ────────────────────────
+
+    def _first(self, symbol) -> set[TokenType]:
+        """Retorna o conjunto FIRST de um símbolo gramatical."""
+
+        # Verifica se é um terminal, se for, o FIRST é ele mesmo
+        if isinstance(symbol, TokenType):
+            return {symbol}
+
+        # Se o FIRST desse não-terminal já foi calculado, retorna o valor armazenado
+        if symbol in self.first:
+            return self.first[symbol]
+
+        self.first[symbol] = set() # marca como visitado
+
+        # Percorre todas as produções do símbolo não-terminal
+        for production in GRAMMAR[symbol]:
+            nullable = True # assume inicialmente que essa produção consegue gerar EPSILON
+            # Percorre os símbolos da produção
+            for production_symbol in production:
+                first_symbol = self._first(production_symbol) # calcula o first do símbolo atual
+                # Adiciona ao first do não-terminal todos os símbolos encontrados, exceto EPSILON
+                self.first[symbol] |= (first_symbol - {EPSILON}) 
+                # Se esse símbolo não produz EPSILON, a produção interrompe nele
+                if EPSILON not in first_symbol:
+                    nullable = False
+                    break
+
+            # Se todos os símbolos da produção geram EPSILON, a produção também gera EPSILON
+            if nullable:
+                self.first[symbol].add(EPSILON)
+
+        return self.first[symbol]
+
+    # Follow aqui
