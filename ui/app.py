@@ -30,7 +30,7 @@ sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 from compiler.core.errors import ScannerError
 from services.lexical_services import analyze_lexical
 from compiler.analysis.parser import Parser
-
+from compiler.analysis.grammar import GRAMMAR
 
 # =========================
 # Helpers (APENAS UI)
@@ -102,7 +102,7 @@ def load_file(file):
 
 st.markdown("<h1 style='text-align: center;'>Compilador</h1>", unsafe_allow_html=True)
 
-tab1, tab2 = st.tabs(["Analisador Léxico", "Analisador Sintático/Semântico"])
+tab1, tab2, tab3 = st.tabs(["Analisador Léxico", "Analisador Sintático/Semântico", "Conjuntos LALG"])
 
 
 # =========================
@@ -272,6 +272,79 @@ end."""
                 # Download CSV Símbolos
                 st.download_button(
                     label="Baixar CSV (Símbolos)",
-                    data=st.session_state['df_symbols'].to.csv(index=False).encode("utf-8"),
+                    data=st.session_state['df_symbols'].to_csv(index=False).encode("utf-8"),
                     file_name="tabela_simbolos.csv"
                 )
+
+# =========================
+# TAB 3 - CONJUNTOS LALG
+# =========================
+
+with tab3:
+    st.markdown("<h2 style='text-align: center;'>Conjuntos FIRST, FOLLOW, CABEÇA e ÚLTIMO</h2>", unsafe_allow_html=True)
+    st.write("Esta seção exibe os conjuntos LL(1) da gramática LALG, computados a partir das produções.")
+    
+    if st.button("Calcular Conjuntos", icon=":material/calculate:"):
+        try:
+            parser = Parser(tokens=[])
+            
+            # Calcula o follow de todos os não-terminais
+            parser._follow()
+            
+            conjuntos_data = []
+            
+            for non_terminal, productions in GRAMMAR.items():
+                
+                # FOLLOW é por não-terminal
+                follow_set = parser.follow.get(non_terminal, set())
+                follow_str = "{" + ", ".join([s.name if hasattr(s, 'name') else str(s) for s in follow_set]) + "}"
+                
+                # O último símbolo é por não-terminal, usando a função fornecida
+                ultimo_set = parser._last_symbol(non_terminal)
+                ultimo_str = "{" + ", ".join([s.name if hasattr(s, 'name') else str(s) for s in ultimo_set]) + "}"
+                
+                for prod in productions:
+                    # CABEÇA da produção específica
+                    cabeca = parser._head(prod)
+                    cabeca_str = cabeca.name if hasattr(cabeca, 'name') else str(cabeca)
+                    
+                    # FIRST
+                    # Para FIRST de uma produção inteira, vamos iterar (a função _first pega um símbolo por vez)
+                    nullable = True
+                    first_prod = set()
+                    for sym in prod:
+                        first_sym = parser._first(sym)
+                        first_prod |= (first_sym - {"ε"})
+                        if "ε" not in first_sym:
+                            nullable = False
+                            break
+                    if nullable:
+                        first_prod.add("ε")
+                        
+                    first_str = "{" + ", ".join([s.name if hasattr(s, 'name') else str(s) for s in first_prod]) + "}"
+                    
+                    # Formatar a produção para visualização
+                    prod_str = " ".join([s.name if hasattr(s, 'name') else str(s) for s in prod]) if prod else "ε"
+                    
+                    conjuntos_data.append({
+                        "Não-Terminal": non_terminal,
+                        "Produção": prod_str,
+                        "FIRST": first_str,
+                        "FOLLOW": follow_str,
+                        "CABEÇA": cabeca_str,
+                        "ÚLTIMO": ultimo_str
+                    })
+            
+            df_conjuntos = pd.DataFrame(conjuntos_data)
+            st.dataframe(df_conjuntos, use_container_width=True)
+            
+            # Download CSV
+            st.download_button(
+                label="Baixar CSV (Conjuntos)",
+                data=df_conjuntos.to_csv(index=False).encode("utf-8"),
+                file_name="conjuntos_lalg.csv"
+            )
+            
+        except Exception as e:
+            st.error(f"Erro ao calcular conjuntos: {e}")
+# =========================

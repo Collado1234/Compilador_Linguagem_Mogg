@@ -769,8 +769,8 @@ class Parser:
 
     def _head(self, production) -> TokenType:
         """Retorna o símbolo CABEÇA de uma produção."""
-        return production[0]
+        return production[0] if production else "ε"
 
     def _last_symbol(self, production) -> list:
         """Retorna o(s) símbolo(s) ÚLTIMO de uma produção."""
-        return {symbol[-1] for symbol in GRAMMAR[production]}
+        return {symbol[-1] if symbol else "ε" for symbol in GRAMMAR[production]}
