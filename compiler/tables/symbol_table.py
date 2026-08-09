@@ -8,6 +8,7 @@ class Symbol_Table:
             "program": TokenType.KW_PROGRAM,
             "var": TokenType.KW_VAR,
             "int": TokenType.KW_INT,
+            "real": TokenType.KW_REAL,
             "boolean": TokenType.KW_BOOLEAN,
             "procedure": TokenType.KW_PROCEDURE,
             "begin": TokenType.KW_BEGIN,

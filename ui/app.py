@@ -59,6 +59,30 @@ def tokens_to_dataframe(tokens):
     ])
 
 
+def symbols_to_dataframe(symbols):
+    """
+    Converte a Tabela de Símbolos Semântica em um DataFrame do pandas.
+
+    Parâmetros:
+        symbols (list[SymbolEntry]): Lista de símbolos semânticos.
+
+    Retorno:
+        pandas.DataFrame: Estrutura tabular para exibição no Streamlit.
+    """
+    return pd.DataFrame([
+        {
+            "Cadeia (Lexema)": s.cadeia,
+            "Categoria": s.categoria,
+            "Tipo": s.tipo if s.tipo else "-",
+            "Escopo (Nível)": s.escopo,
+            "Linha": s.linha,
+            "Coluna": s.coluna,
+            "Utilizada": "Sim" if s.utilizada else "Não",
+        }
+        for s in symbols
+    ])
+
+
 def load_file(file):
     """
     Lê o conteúdo de um arquivo carregado pelo Streamlit.
@@ -78,7 +102,7 @@ def load_file(file):
 
 st.markdown("<h1 style='text-align: center;'>Compilador</h1>", unsafe_allow_html=True)
 
-tab1, tab2 = st.tabs(["Analisador Léxico", "Analisador Sintático"])
+tab1, tab2 = st.tabs(["Analisador Léxico", "Analisador Sintático/Semântico"])
 
 
 # =========================
@@ -158,7 +182,7 @@ end."""
 # =========================
 
 with tab2:
-    st.markdown("<h2 style='text-align: center;'>Analisador Sintático</h2>", unsafe_allow_html=True)
+    st.markdown("<h2 style='text-align: center;'>Analisador Sintático e Semântico</h2>", unsafe_allow_html=True)
 
     # Código exemplo
     sample = """program exemplo;
@@ -207,9 +231,10 @@ end."""
                 st.dataframe(pd.DataFrame(errors))
                 st.session_state['parser_errors'] = []
             else:
-                # Etapa 2: análise sintática
+                # Etapa 2: análise sintática (que já inclui a semântica)
                 parser = Parser(tokens)
                 st.session_state['parser_errors'] = parser.parse()
+                st.session_state['df_symbols'] = symbols_to_dataframe(parser.semantic_table.symbols)
 
         except ScannerError as e:
             st.error(str(e))
@@ -228,9 +253,25 @@ end."""
         st.subheader("Tokens encontrados:")
         st.dataframe(st.session_state['df2'])
 
-        # Download CSV
-        st.download_button(
-            label="Baixar CSV",
-            data=st.session_state['df2'].to_csv(index=False).encode("utf-8"),
-            file_name="sintatico.csv"
-        )
+        # Se tivermos tabela de símbolos, mostrar
+        if 'df_symbols' in st.session_state and not st.session_state['df_symbols'].empty:
+            st.subheader("Tabela de Símbolos Semântica:")
+            st.dataframe(st.session_state['df_symbols'])
+
+        col1, col2 = st.columns(2)
+        with col1:
+            # Download CSV Tokens
+            st.download_button(
+                label="Baixar CSV (Tokens)",
+                data=st.session_state['df2'].to_csv(index=False).encode("utf-8"),
+                file_name="sintatico_tokens.csv"
+            )
+        
+        with col2:
+            if 'df_symbols' in st.session_state and not st.session_state['df_symbols'].empty:
+                # Download CSV Símbolos
+                st.download_button(
+                    label="Baixar CSV (Símbolos)",
+                    data=st.session_state['df_symbols'].to.csv(index=False).encode("utf-8"),
+                    file_name="tabela_simbolos.csv"
+                )
