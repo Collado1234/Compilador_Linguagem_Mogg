@@ -2,7 +2,9 @@ from compiler.core.errors import ParserError
 from compiler.core.token import Token
 from compiler.core.token_type import TokenType
 from compiler.tables.semantic_symbol_table import SemanticSymbolTable
+from .grammar import GRAMMAR
 
+EPSILON = "ε"  # Símbolo especial para representar a produção vazia
 
 class Parser:
     """Analisador sintático de descida recursiva para a linguagem LALG."""
@@ -11,6 +13,8 @@ class Parser:
         self.tokens = tokens
         self.position = 0
         self.errors: list[str] = []
+        self.first = {}
+        self.follow = {}
         self.semantic_table = SemanticSymbolTable()
     
     # ── Propriedades e métodos auxiliares ──────────────────────────
@@ -301,9 +305,6 @@ class Parser:
 
         elif token.type == TokenType.KW_WHILE:
             self._while_statement()
-
-        elif token.type == TokenType.KW_FOR:
-            self._for_statement()
 
         elif token.type == TokenType.KW_READ:
             self._read_statement()
@@ -675,4 +676,101 @@ class Parser:
         else:
             self._error(f"Fator esperado, encontrado '{token.value}'")
             self._advance()  # avança para evitar loop infinito
-            return "erro"
+
+    # ── Funções Auxiliares Parser Top-Down ────────────────────────
+
+    def _first(self, symbol) -> set[TokenType]:
+        """Retorna o conjunto FIRST de um símbolo gramatical."""
+
+        # Verifica se é um terminal, se for, o FIRST é ele mesmo
+        if isinstance(symbol, TokenType):
+            return {symbol}
+
+        # Se o FIRST desse não-terminal já foi calculado, retorna o valor armazenado
+        if symbol in self.first:
+            return self.first[symbol]
+
+        self.first[symbol] = set() # marca como visitado
+
+        # Percorre todas as produções do símbolo não-terminal
+        for production in GRAMMAR[symbol]:
+            nullable = True # assume inicialmente que essa produção consegue gerar EPSILON
+            # Percorre os símbolos da produção
+            for production_symbol in production:
+                first_symbol = self._first(production_symbol) # calcula o first do símbolo atual
+                # Adiciona ao first do não-terminal todos os símbolos encontrados, exceto EPSILON
+                self.first[symbol] |= (first_symbol - {EPSILON}) 
+                # Se esse símbolo não produz EPSILON, a produção interrompe nele
+                if EPSILON not in first_symbol:
+                    nullable = False
+                    break
+
+            # Se todos os símbolos da produção geram EPSILON, a produção também gera EPSILON
+            if nullable:
+                self.first[symbol].add(EPSILON)
+
+        return self.first[symbol]
+
+    def _follow(self) -> dict[str, set[TokenType]]:
+        """Calcula o conjunto FOLLOW de todos os não-terminais da gramática."""
+        # Inicializa FOLLOW de todos os não-terminais
+        self.follow = {nt: set() for nt in GRAMMAR}
+
+        # # Regra 1: FOLLOW do símbolo inicial contém EOF ($)
+        start_symbol = next(iter(GRAMMAR))
+        self.follow[start_symbol].add(TokenType.EOF)
+
+        # Itera até que não haja mais alterações nos conjuntos FOLLOW
+        flag = True
+        while flag:
+            flag = False
+            # Percorre todas as produções
+            # lhs = Left Hand Side (não-terminal)
+            # productions = lista de produções desse não-terminal
+            for lhs, productions in GRAMMAR.items():
+                for production in productions:
+                    # Percorre todos os símbolos da produção
+                    for i, symbol in enumerate(production):
+                        # FOLLOW só existe para não-terminais
+                        if isinstance(symbol, TokenType):
+                            continue
+                        # Regra 2: Se houver símbolos à direita do símbolo 
+                        # atual, calcula o FIRST do restante da produção
+                        beta = production[i + 1:]
+                        if beta:
+                            nullable = True # assume inicialmente que todos os símbolos à direita podem gerar ε
+                            for b in beta:
+                                first_b = self._first(b)
+                                before = len(self.follow[symbol]) # tamanho do FOLLOW antes da atualização
+                                self.follow[symbol] |= (first_b - {EPSILON}) # adiciona ao FOLLOW(A) todos os elementos de FIRST(B) exceto ε
+                                # verifica se houve alteração no FOLLOW do símbolo
+                                if len(self.follow[symbol]) != before: 
+                                    flag = True
+                                # verifica se o símbolo atual gera ε
+                                if EPSILON not in first_b:
+                                    nullable = False
+                                    break
+                            # Regra 3: Se A é o último símbolo ou todos os símbolos
+                            # após A podem gerar ε,adiciona FOLLOW(LHS) ao FOLLOW(A)
+                            if nullable:
+                                before = len(self.follow[symbol])
+                                self.follow[symbol] |= self.follow[lhs]
+                                if len(self.follow[symbol]) != before:
+                                    flag = True
+
+                        # Se não houver símbolos à direita, adiciona o FOLLOW do lhs
+                        else:
+                            before = len(self.follow[symbol])
+                            self.follow[symbol] |= self.follow[lhs]
+                            if len(self.follow[symbol]) != before:
+                                flag = True
+
+        return self.follow
+
+    def _head(self, production) -> TokenType:
+        """Retorna o símbolo CABEÇA de uma produção."""
+        return production[0]
+
+    def _last_symbol(self, production) -> list:
+        """Retorna o(s) símbolo(s) ÚLTIMO de uma produção."""
+        return {symbol[-1] for symbol in GRAMMAR[production]}
