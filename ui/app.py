@@ -31,6 +31,7 @@ from compiler.core.errors import ScannerError
 from services.lexical_services import analyze_lexical
 from compiler.analysis.parser import Parser
 from compiler.analysis.grammar import GRAMMAR
+from compiler.codegen.mepa_generetor import MepaGenerator
 
 # =========================
 # Helpers (APENAS UI)
