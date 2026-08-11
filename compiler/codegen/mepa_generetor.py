@@ -22,6 +22,8 @@ class MepaGenerator:
         # Próximo endereço disponível.
         self.next_address = 0
 
+        self.next_label = 0
+
     # ==========================================================
     # Auxiliares
     # ==========================================================
@@ -53,6 +55,16 @@ class MepaGenerator:
     def emit(self, instruction):
         self.code.append(instruction)
 
+
+    def new_label(self):
+        """Cria um novo identificador de label."""
+        label = f"L{self.next_label}"
+        self.next_label += 1
+        return label
+
+
+    def emit_label(self, label):
+        self.code.append(f"LABEL {label}")  
     # ==========================================================
     # Geração principal
     # ==========================================================
@@ -78,6 +90,8 @@ class MepaGenerator:
             self.emit(f"DMEM {self.next_address}")
 
         self.emit("PARA")
+
+        self._resolve_labels()
 
         return self.code
 
@@ -425,7 +439,74 @@ class MepaGenerator:
                 depth -= 1
 
     def _generate_if(self):
-        raise NotImplementedError("IF ainda será implementado.")
+
+        self.expect(TokenType.KW_IF)
+
+        else_label = self.new_label()
+        end_label = self.new_label()
+
+        self._generate_expression()
+
+        self.emit(f"DSVF {else_label}")
+
+        self.expect(TokenType.KW_THEN)
+
+        # THEN
+        self._generate_command()
+
+        # Se executou o THEN, pula o ELSE
+        self.emit(f"DSVS {end_label}")
+
+        # ELSE
+        self.emit_label(else_label)
+
+        if self.match(TokenType.KW_ELSE):
+            self.advance()
+            self._generate_command()
+
+        # Fim
+        self.emit_label(end_label)
+
+    
+    def _resolve_labels(self):
+        """
+        Converte labels simbólicos em endereços numéricos MEPA.
+        """
+
+        # Primeiro descobrimos o endereço de cada label.
+        labels = {}
+
+        instruction_index = 0
+
+        for instruction in self.code:
+
+            if instruction.startswith("LABEL "):
+                label = instruction.split(" ", 1)[1]
+                labels[label] = instruction_index
+
+            else:
+                instruction_index += 1
+
+        # Depois substituímos os desvios.
+        resolved = []
+
+        for instruction in self.code:
+
+            # Labels não são instruções MEPA.
+            if instruction.startswith("LABEL "):
+                continue
+
+            parts = instruction.split()
+
+            if len(parts) == 2 and parts[0] in ("DSVF", "DSVS"):
+                label = parts[1]
+
+                if label in labels:
+                    instruction = f"{parts[0]} {labels[label]}"
+
+            resolved.append(instruction)
+
+        self.code = resolved
 
     def _generate_while(self):
         raise NotImplementedError("WHILE ainda será implementado.")
