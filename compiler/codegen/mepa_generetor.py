@@ -509,4 +509,27 @@ class MepaGenerator:
         self.code = resolved
 
     def _generate_while(self):
-        raise NotImplementedError("WHILE ainda será implementado.")
+        self.expect(TokenType.KW_WHILE)
+
+        start_label = self.new_label()
+        end_label = self.new_label()
+
+        # Início do while
+        self.emit_label(start_label)
+
+        # Gera a condição
+        self._generate_expression()
+
+        # Se falso, sai do while
+        self.emit(f"DSVF {end_label}")
+
+        self.expect(TokenType.KW_DO)
+
+        # Corpo do while
+        self._generate_command()
+
+        # Volta para testar a condição novamente
+        self.emit(f"DSVS {start_label}")
+
+        # Fim do while
+        self.emit_label(end_label)
