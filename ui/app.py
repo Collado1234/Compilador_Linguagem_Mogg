@@ -286,6 +286,24 @@ end."""
             st.subheader("Tabela de Símbolos Semântica:")
             st.dataframe(st.session_state['df_symbols'])
 
+        if st.session_state.get('mepa_error'):
+            st.error(
+                f"Erro durante a geração MEPA: "
+                f"{st.session_state['mepa_error']}"
+            )
+
+        if st.session_state.get('mepa_code'):
+            st.subheader("Código MEPA")
+
+            mepa_text = "\n".join(
+                f"{i:03d}: {instruction}"
+                for i, instruction in enumerate(
+                    st.session_state['mepa_code']
+                )
+            )
+
+            st.code(mepa_text, language="text")
+
         col1, col2 = st.columns(2)
         with col1:
             # Download CSV Tokens
