@@ -232,10 +232,37 @@ end."""
                 st.dataframe(pd.DataFrame(errors))
                 st.session_state['parser_errors'] = []
             else:
-                # Etapa 2: análise sintática (que já inclui a semântica)
+            # Etapa 2: análise sintática (que já inclui a semântica)
                 parser = Parser(tokens)
-                st.session_state['parser_errors'] = parser.parse()
-                st.session_state['df_symbols'] = symbols_to_dataframe(parser.semantic_table.symbols)
+                parser_errors = parser.parse()
+
+                st.session_state['parser_errors'] = parser_errors
+                st.session_state['df_symbols'] = symbols_to_dataframe(
+                    parser.semantic_table.symbols
+                )
+
+                # Geração MEPA somente se a análise anterior tiver sucesso.
+                if (
+                    len(parser_errors) == 1
+                    and "sucesso" in parser_errors[0].lower()
+                ):
+                    try:
+                        generator = MepaGenerator(
+                            tokens=tokens,
+                            semantic_table=parser.semantic_table,
+                        )
+
+                        mepa_code = generator.generate()
+
+                        st.session_state['mepa_code'] = mepa_code
+                        st.session_state['mepa_error'] = None
+
+                    except Exception as e:
+                        st.session_state['mepa_code'] = []
+                        st.session_state['mepa_error'] = str(e)
+                else:
+                    st.session_state['mepa_code'] = []
+                    st.session_state['mepa_error'] = None
 
         except ScannerError as e:
             st.error(str(e))
